@@ -5,8 +5,10 @@
   python make_clips.py --root <dir> --listing listing.txt --out ...   # from a `tar tf` listing, before extraction
 
 A clip is `clip_len` consecutive synchronised frames (default 96, about 10 s at 10 FPS). Each
-snippet contributes at most `max_clips` clips, evenly spaced, so one long snippet cannot dominate.
-Snippets with min_len..clip_len-1 frames are used whole; shorter ones are dropped.
+snippet contributes at most `max_clips` clips (default 10), evenly spaced with the first and last
+96 frames always included. Snippets with min_len..clip_len frames are used whole; shorter ones are
+dropped. A clip is named <snippet>@<index of its first frame>, so its name does not depend on the
+sampling density (the 2-clip run of 2026-11-20 used <snippet>/<00|01>).
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ def main():
     ap.add_argument("--depth_glob", default="auto")
     ap.add_argument("--depth_scale", type=float, default=0.001, help="raw depth value -> metres")
     ap.add_argument("--clip_len", type=int, default=96)
-    ap.add_argument("--max_clips", type=int, default=2)
+    ap.add_argument("--max_clips", type=int, default=10)
     ap.add_argument("--min_len", type=int, default=48)
     a = ap.parse_args()
 
@@ -70,7 +72,7 @@ def main():
         for ci, s0 in enumerate(clip_starts(n, a.clip_len, a.max_clips)):
             sel = pairs[s0: s0 + a.clip_len]
             clips.append({
-                "id": f"{seq}/{ci:02d}", "seq": seq, "start_index": s0, "n_frames": len(sel),
+                "id": f"{seq}@{s0:06d}", "seq": seq, "start_index": s0, "n_frames": len(sel),
                 "image_size": [W, H], "meta": meta,
                 "frames": [{"stem": r.stem, "rgb": r.relative_to(root).as_posix(),
                             "depth": d.relative_to(root).as_posix()} for r, d in sel],

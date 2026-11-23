@@ -3,12 +3,12 @@
 #   bash fetch_release.sh 19152060 longleat_v2_part1          (CPU node, in tmux; about 1 h per release)
 # Steps: download the archive -> list its members -> extract metadata, calibration and one frame per
 # snippet -> build the clip list from the listing -> extract just the clip frames -> delete the archive.
-# The archive is downloaded to $STAGE (default: next to the data). Set STAGE=$HOME/wd_stage to keep it off
-# storage3; the extracted release then adds only a few GB there. A local .tar path works in place of a record id.
+# Data goes to $DATA and the archive to $STAGE, both on storage2 by default. A local .tar path works in place
+# of a record id. Bubye releases need CLIP_ARGS="--depth_scale 0.01" (their depth is in centimetres).
 set -euo pipefail
 REC=${1:?zenodo record id, or a local .tar}; NAME=${2:?local release name}
-DATA=${DATA:-/storage3/3DOM/vshukla/data/WildDepth}
-STAGE=${STAGE:-$DATA}
+DATA=${DATA:-/storage2/3DOM/vshukla/data/WildDepth}
+STAGE=${STAGE:-/storage2/3DOM/vshukla/wd_stage}
 CLIP_ARGS=${CLIP_ARGS:-}                     # extra make_clips.py options (tests only)
 WD=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 DIR="$DATA/$NAME"; SDIR="$STAGE/$NAME"

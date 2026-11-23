@@ -30,6 +30,7 @@ from wdcommon import Stats, load_clips, pred_path, read_depth, sample_at
 ALIGN = ("clip", "frame", "metric")
 BINS = ((0, 15), (15, 40), (40, 1e9))
 KEYS = ("abs_rel", "rmse", "silog", "d1", "d2", "d3")
+MEDIAN_KEYS = ("clip_abs_rel", "clip_d1", "drift", "scale_err")
 CI_KEYS = ("clip_abs_rel", "clip_d1", "clip_rmse", "frame_abs_rel", "metric_abs_rel", "drift", "scale_err")
 
 
@@ -142,6 +143,9 @@ def summarise(rows, num_keys):
         out[k] = mean_of(snippet, k)
         if k in CI_KEYS:
             out[k + "_ci"] = bootstrap([s[k] for s in snippet])
+        if k in MEDIAN_KEYS:                       # robust summary: median and quartiles over snippets
+            v = np.array([s[k] for s in snippet if np.isfinite(s[k])])
+            out[k + "_q"] = [float(np.percentile(v, p)) for p in (25, 50, 75)] if len(v) else [float("nan")] * 3
     return out
 
 
@@ -206,6 +210,8 @@ def main():
         print(f"\n== {method}: {s['n_clips']} clips from {s['n_snippets']} snippets; {missing} clips without predictions")
         print(f"   clip scale    AbsRel {s['clip_abs_rel']:.3f} {ci('clip_abs_rel')}   "
               f"d1 {s['clip_d1']:.3f} {ci('clip_d1')}   RMSE {s['clip_rmse']:.2f} m")
+        qq = lambda k: f"{s[k + '_q'][1]:.3f} [{s[k + '_q'][0]:.3f}, {s[k + '_q'][2]:.3f}]"
+        print(f"   median [IQR]  AbsRel {qq('clip_abs_rel')}   d1 {qq('clip_d1')}   drift {qq('drift')}   (over snippets)")
         print(f"   frame scale   AbsRel {s['frame_abs_rel']:.3f}   d1 {s['frame_d1']:.3f}")
         if np.isfinite(s["metric_abs_rel"]):
             print(f"   metric        AbsRel {s['metric_abs_rel']:.3f}   d1 {s['metric_d1']:.3f}   "
