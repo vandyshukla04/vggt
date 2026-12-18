@@ -1,0 +1,24 @@
+{
+  "_comment": "Settings of the per-animal analysis (task sheet of 2026-12-18). Committed before Step 6; nothing changes after a Step 6 metric is seen. 'status' says when each group is fixed.",
+  "erosion_px": 5,
+  "outlier_min_tol_m": 0.5,
+  "outlier_mad_factor": 3.0,
+  "outlier_max_tol_m": 4.0,
+  "ring_inner_px": 5,
+  "ring_outer_px": 25,
+  "min_depth_m": 0.1,
+  "n_depth": 30,
+  "n_shape": 100,
+  "shape_min_span": 0.6,
+  "min_elongation": 2.0,
+  "order_min_rel_diff": 0.05,
+  "alignment": "clip",
+  "excluded_clips": [],
+  "excluded_snippets": [],
+  "status": {
+    "erosion_px, outlier_*, ring_*": "provisional until the Step 3 check",
+    "n_depth, n_shape, shape_min_span, min_elongation": "provisional until Step 4",
+    "order_min_rel_diff, alignment, min_depth_m": "fixed",
+    "excluded_*": "empty until Step 5"
+  }
+}
