@@ -44,13 +44,19 @@ PROMPT = {
 }
 
 
+def species_parts(species: str) -> list[str]:
+    """Split a metadata species value into single names. The whole value is tried first (hyphens read as spaces),
+    so "three-banded plover bird" stays one name while "goat-donkey" and "oryx / ankle cow" are split."""
+    s = species.strip().lower()
+    if s.replace("-", " ") in PROMPT:
+        return [s.replace("-", " ")]
+    return [p.strip() for p in re.split(r"\s*(?:/|,|&|\band\b|_|-)\s*", s) if p.strip()]
+
+
 def prompts_for(species: str) -> list[str]:
     """metadata species value -> prompts, in a fixed order; unknown words are used as they are."""
     out = []
-    for part in re.split(r"\s*(?:/|,|&|\band\b|_)\s*", species.strip().lower()):
-        part = part.strip()
-        if not part:
-            continue
+    for part in species_parts(species):
         p = PROMPT.get(part, part)
         if p not in out:
             out.append(p)
@@ -74,7 +80,7 @@ def main():
             for clip in C["clips"]:
                 seen[(C["release"], clip["seq"])] = clip["meta"].get("species", "")
         for (rel, seq), sp in sorted(seen.items()):
-            known = all(w.strip() in PROMPT for w in re.split(r"\s*(?:/|,|&|\band\b|_)\s*", sp.strip().lower()) if w.strip())
+            known = all(w in PROMPT for w in species_parts(sp))
             print(f"  {rel:<18s} {seq:<28s} species={sp!r:<34} prompts={prompts_for(sp)}{'' if known else '   <-- not in table'}")
         return
 
