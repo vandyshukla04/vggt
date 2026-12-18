@@ -68,6 +68,7 @@ def main():
     ap.add_argument("--clips", nargs="+", required=True)
     ap.add_argument("--masks_dir", default="/storage2/3DOM/vshukla/data/WildDepth_masks")
     ap.add_argument("--sam3_repo", default="/storage3/3DOM/vshukla/sam3")
+    ap.add_argument("--ckpt", default="", help="local sam3.pt; without it SAM 3 downloads from Hugging Face (gated, needs a login)")
     ap.add_argument("--list_prompts", action="store_true", help="print snippet -> species -> prompts and stop")
     ap.add_argument("--gpu_mem_gb", type=float, default=0.0)
     ap.add_argument("--limit", type=int, default=0)
@@ -91,7 +92,10 @@ def main():
     print(f"{torch.cuda.get_device_name(0)} {total_gb:.1f} GB; capped at {budget_gb:.1f} GB ({source})", flush=True)
     sys.path.insert(0, a.sam3_repo)
     from sam3.model_builder import build_sam3_video_predictor
-    predictor = build_sam3_video_predictor(gpus_to_use=list(range(torch.cuda.device_count())))
+    kw = {"checkpoint_path": a.ckpt} if a.ckpt else {}
+    if a.ckpt and not Path(a.ckpt).is_file():
+        sys.exit(f"checkpoint not found: {a.ckpt}")
+    predictor = build_sam3_video_predictor(gpus_to_use=list(range(torch.cuda.device_count())), **kw)
 
     done = 0
     try:
