@@ -5,14 +5,7 @@
       "Read(//home/shuklva/CUT3R/examples/wd_data/zebras_KABR/zebr-13_1_5/**)",
       "Bash(grep -r \"stride\\\\|sequence\\\\|length\\\\|max.*frame\\\\|frame.*max\" /home/shuklva/vggt/batch_inference*.py /home/shuklva/vggt/demo*.py)",
       "Bash(grep -r \"150\\\\|200\\\\|frame.*limit\\\\|max.*frame\" /home/shuklva/vggt/*.py)",
-      "Bash(grep -r \"memory\\\\|cuda\\\\|device\\\\|gpu\" /home/shuklva/vggt/batch_inference*.py)",
-      "Bash(head -50 /home/shuklva/vggt/output/wd_data/lions/DJI_20240119070111_0002_V_1k/vggt/kitti_labels/*.txt)",
-      "Bash(grep -l \"viser\" /home/shuklva/vggt/*.py)",
-      "Bash(grep -n \"class.*Viser\\\\|def.*viser\" /home/shuklva/vggt/vggt/utils/*.py)",
-      "Bash(pip show:*)",
-      "Read(//mnt/d/3DBOX/Data/videos/202401_Kenya/giraffes/WildBox_sam3-vggtv1_processed/WildBox/DJI_20240118140338_0007_V/seg1/vggt_results/**)",
-      "Read(//mnt/d/3DBOX/Data/videos/202401_Kenya/giraffes/WildBox_sam3-vggtv1_processed/WildBox/DJI_20240118140338_0007_V/seg1/sam3_masks/**)",
-      "Read(//mnt/d/3DBOX/Data/videos/202401_Kenya/giraffes/WildBox_sam3-vggtv1_processed/WildBox/DJI_20240118140338_0007_V/seg1/**)"
+      "Bash(grep -r \"memory\\\\|cuda\\\\|device\\\\|gpu\" /home/shuklva/vggt/batch_inference*.py)"
     ]
   }
 }
