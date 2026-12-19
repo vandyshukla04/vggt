@@ -43,6 +43,17 @@ PROMPT = {
     "three banded plover bird": "bird", "bird": "bird",
 }
 
+# Snippets whose metadata species contradicts the frames. Found by looking at the mask contact sheets
+# (2026-12-19), never from model scores: both snippets show the giraffe enclosure, no zebra.
+SPECIES_OVERRIDE = {
+    ("longleat_v2_part1", "July07/zebra_1"): "giraffe",
+    ("longleat_v2_part1", "July07/zebra_2"): "giraffe",
+}
+
+
+def species_of(release: str, clip: dict) -> str:
+    return SPECIES_OVERRIDE.get((release, clip["seq"]), clip["meta"].get("species", ""))
+
 
 def species_parts(species: str) -> list[str]:
     """Split a metadata species value into single names. The whole value is tried first (hyphens read as spaces),
@@ -79,10 +90,11 @@ def main():
         seen = {}
         for C in clipsets:
             for clip in C["clips"]:
-                seen[(C["release"], clip["seq"])] = clip["meta"].get("species", "")
-        for (rel, seq), sp in sorted(seen.items()):
+                seen[(C["release"], clip["seq"])] = (clip["meta"].get("species", ""), species_of(C["release"], clip))
+        for (rel, seq), (meta_sp, sp) in sorted(seen.items()):
             known = all(w in PROMPT for w in species_parts(sp))
-            print(f"  {rel:<18s} {seq:<28s} species={sp!r:<34} prompts={prompts_for(sp)}{'' if known else '   <-- not in table'}")
+            print(f"  {rel:<18s} {seq:<28s} species={sp!r:<34} prompts={prompts_for(sp)}{'' if known else '   <-- not in table'}"
+                  f"{'' if sp == meta_sp else f'   <-- override, metadata says {meta_sp!r}'}")
         return
 
     import torch
@@ -107,7 +119,7 @@ def main():
                     continue
                 if a.limit and done >= a.limit:
                     return
-                prompts = prompts_for(clip["meta"].get("species", ""))
+                prompts = prompts_for(species_of(release, clip))
                 if not prompts:
                     print(f"  {release}/{clip['id']}: no species in metadata, skipped", flush=True)
                     continue
@@ -157,6 +169,7 @@ def main():
                 out.parent.mkdir(parents=True, exist_ok=True)
                 np.savez_compressed(out, labels=labels, obj_ids=np.array(obj_ids, int),
                                     prompts=np.array(obj_prompts), scores=scores,
+                                    prompts_requested=np.array(prompts),
                                     frames=np.array([f["stem"] for f in clip["frames"]]))
                 done += 1
                 cover = float((labels > 0).mean())
