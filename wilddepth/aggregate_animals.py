@@ -34,7 +34,7 @@ def bootstrap(v, n=2000, seed=0):
     return [float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))]
 
 
-def over_snippets(per_snip: dict) -> dict:
+def _unused_over_snippets(per_snip: dict) -> dict:
     v = np.array([x for x in per_snip.values() if np.isfinite(x)])
     if v.size == 0:
         return {"n_snippets": 0}
@@ -42,19 +42,54 @@ def over_snippets(per_snip: dict) -> dict:
             "q75": float(np.percentile(v, 75)), "mean": float(v.mean()), "ci95": bootstrap(v)}
 
 
-def nested_mean(items, depth):
-    """items: list of (keys tuple, value). Mean within the last key, then the one before, ... down to `depth` keys."""
-    cur = defaultdict(list)
-    for k, v in items:
-        if np.isfinite(v):
-            cur[k].append(v)
-    cur = {k: float(np.mean(v)) for k, v in cur.items()}
-    while cur and len(next(iter(cur))) > depth:
-        nxt = defaultdict(list)
-        for k, v in cur.items():
-            nxt[k[:-1]].append(v)
-        cur = {k: float(np.mean(v)) for k, v in nxt.items()}
-    return cur
+class Table:
+    """One CSV as arrays, with integer ids for the grouping levels (snippet > clip > track)."""
+
+    def __init__(self, path, value_cols, track_col=None):
+        cols = defaultdict(list)
+        with open(path) as fh:
+            rd = csv.reader(fh)
+            head = next(rd)
+            ix = {c: i for i, c in enumerate(head)}
+            need = ["release", "snippet", "clip", "method"] + ([track_col] if track_col else []) + value_cols
+            for row in rd:
+                for c in need:
+                    cols[c].append(row[ix[c]])
+        self.n = len(cols["release"])
+        self.release = np.array(cols["release"]); self.method = np.array(cols["method"])
+        self.snippet = np.array(cols["snippet"]); self.clip = np.array(cols["clip"])
+        self.v = {c: np.array(cols[c], float) for c in value_cols}
+
+        def ids(*arrs):
+            key = np.char.add(np.char.add(arrs[0], "|"), arrs[1]) if len(arrs) > 1 else arrs[0]
+            for x in arrs[2:]:
+                key = np.char.add(np.char.add(key, "|"), x)
+            return np.unique(key, return_inverse=True)[1]
+        self.snip_id = ids(self.release, self.snippet)
+        self.clip_id = ids(self.release, self.clip)
+        self.track_id = ids(self.release, self.clip, np.array(cols[track_col])) if track_col else None
+
+    def snippet_means(self, value, sel, levels):
+        """Mean within the finest level, then upwards to the snippet. levels: list of id arrays, finest first,
+        ending with snip_id. Returns the array of snippet means."""
+        ok = sel & np.isfinite(value)
+        if not ok.any():
+            return np.zeros(0)
+        val, ids = value[ok], [l[ok] for l in levels]
+        for j in range(len(ids) - 1):
+            u, first, inv = np.unique(ids[j], return_index=True, return_inverse=True)
+            val = np.bincount(inv, val) / np.bincount(inv)
+            ids = [None] * (j + 1) + [l[first] for l in ids[j + 1:]]
+        u, inv = np.unique(ids[-1], return_inverse=True)
+        return np.bincount(inv, val) / np.bincount(inv)
+
+
+def stats(v) -> dict:
+    v = np.asarray(v, float)
+    if v.size == 0:
+        return {"n_snippets": 0}
+    return {"n_snippets": int(v.size), "median": float(np.median(v)), "q25": float(np.percentile(v, 25)),
+            "q75": float(np.percentile(v, 75)), "mean": float(v.mean()), "ci95": bootstrap(v)}
 
 
 def main():
@@ -64,45 +99,43 @@ def main():
     a = ap.parse_args()
     cfg = json.loads(Path(a.config or f"{a.prefix}_config.json").read_text())
     cfg = cfg.get("config", cfg)
-    ex_clips = {tuple(x) if isinstance(x, list) else x for x in cfg.get("excluded_clips", [])}
-    ex_snips = {tuple(x) if isinstance(x, list) else x for x in cfg.get("excluded_snippets", [])}
+    ex_clips = [tuple(x) if isinstance(x, list) else x for x in cfg.get("excluded_clips", [])]
+    ex_snips = [tuple(x) if isinstance(x, list) else x for x in cfg.get("excluded_snippets", [])]
 
-    def excluded(r):
-        return ((r["release"], r["clip"]) in ex_clips or r["clip"] in ex_clips
-                or (r["release"], r["snippet"]) in ex_snips or r["snippet"] in ex_snips)
+    def excluded(T):
+        ex = np.zeros(T.n, bool)
+        for arr, items in ((T.clip, ex_clips), (T.snippet, ex_snips)):
+            for it in items:
+                ex |= ((T.release == it[0]) & (arr == it[1])) if isinstance(it, tuple) else (arr == it)
+        return ex
 
-    A = list(csv.DictReader(open(f"{a.prefix}_animals.csv")))
-    for r in A:
-        for c in ("abs_rel", "range_ratio", "relief", "axis_angle", "iou", "centre_rel", "dim_ratio_1",
-                  "dim_ratio_2", "dim_ratio_3", "rot_diff", "median_depth_m"):
-            r[c] = float(r[c])
-        r["range_log"] = float(np.log(r["range_ratio"])) if r["range_ratio"] > 0 else float("nan")
-        r["range_abs_log"] = abs(r["range_log"])
-        r["ex"] = excluded(r)
-    PR = list(csv.DictReader(open(f"{a.prefix}_pairs.csv")))
-    BG = list(csv.DictReader(open(f"{a.prefix}_background.csv")))
-    for r in PR + BG:
-        r["ex"] = excluded(r)
-    methods = list(dict.fromkeys(r["method"] for r in A))
-    releases = sorted({r["release"] for r in A})
+    base_cols = ["abs_rel", "range_ratio", "relief", "axis_angle", "iou", "centre_rel", "dim_ratio_1",
+                 "dim_ratio_2", "dim_ratio_3", "rot_diff", "median_depth_m"]
+    A = Table(f"{a.prefix}_animals.csv", base_cols, track_col="track")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        A.v["range_log"] = np.where(A.v["range_ratio"] > 0, np.log(A.v["range_ratio"]), np.nan)
+    A.v["range_abs_log"] = np.abs(A.v["range_log"])
+    PR = Table(f"{a.prefix}_pairs.csv", ["correct"])
+    BG = Table(f"{a.prefix}_background.csv", ["abs_rel"])
+    exA, exP, exB = excluded(A), excluded(PR), excluded(BG)
+    methods = list(dict.fromkeys(A.method.tolist()))
+    releases = sorted(set(A.release.tolist()))
 
-    def summary(m, keep):
-        rows = [r for r in A if r["method"] == m and keep(r)]
-        out = {"n_animal_frames": {c: int(sum(np.isfinite(r[c]) for r in rows)) for c in ("abs_rel", "axis_angle", "iou")},
-               "n_tracks": len({(r["release"], r["clip"], r["track"]) for r in rows if np.isfinite(r["abs_rel"])})}
+    def summary(m, keepA, keepP, keepB):
+        sel = (A.method == m) & keepA
+        fin = {c: sel & np.isfinite(A.v[c]) for c in ("abs_rel", "axis_angle", "iou")}
+        out = {"n_animal_frames": {c: int(f.sum()) for c, f in fin.items()},
+               "n_tracks": int(np.unique(A.track_id[fin["abs_rel"]]).size)}
         for c in MEAS:
-            out[c] = over_snippets(nested_mean(
-                [((r["release"], r["snippet"], r["clip"], r["track"]), r[c]) for r in rows], 2))
-        pr = [r for r in PR if r["method"] == m and keep(r)]
-        out["order_acc"] = over_snippets(nested_mean(
-            [((r["release"], r["snippet"], r["clip"]), float(r["correct"])) for r in pr], 2))
-        out["n_pairs"] = len(pr)
-        bg = [r for r in BG if r["method"] == m and keep(r)]
-        out["background_abs_rel"] = over_snippets(nested_mean(
-            [((r["release"], r["snippet"], r["clip"]), float(r["abs_rel"])) for r in bg], 2))
+            out[c] = stats(A.snippet_means(A.v[c], sel, [A.track_id, A.clip_id, A.snip_id]))
+        sp = (PR.method == m) & keepP
+        out["order_acc"] = stats(PR.snippet_means(PR.v["correct"], sp, [PR.clip_id, PR.snip_id]))
+        out["n_pairs"] = int(sp.sum())
+        sb = (BG.method == m) & keepB
+        out["background_abs_rel"] = stats(BG.snippet_means(BG.v["abs_rel"], sb, [BG.clip_id, BG.snip_id]))
 
         def share(c, test):
-            v = np.array([r[c] for r in rows if np.isfinite(r[c])])
+            v = A.v[c][sel & np.isfinite(A.v[c])]
             return {"n": int(v.size), "share": float(np.mean(test(v))) if v.size else float("nan")}
         out["pooled"] = {"range_within_10pct": share("range_ratio", lambda v: np.abs(v - 1) <= 0.10),
                          "range_within_25pct": share("range_ratio", lambda v: np.abs(v - 1) <= 0.25),
@@ -113,12 +146,14 @@ def main():
     res = {"config": cfg, "methods": {}}
     for m in methods:
         R = {}
-        for tag, base in (("all", lambda r: True), ("without_excluded", lambda r: not r["ex"])):
-            S = {"overall": summary(m, base)}
+        for tag, (kA, kP, kB) in (("all", (np.ones(A.n, bool), np.ones(PR.n, bool), np.ones(BG.n, bool))),
+                                  ("without_excluded", (~exA, ~exP, ~exB))):
+            S = {"overall": summary(m, kA, kP, kB)}
             for rel in releases:
-                S[f"release={rel}"] = summary(m, lambda r, rel=rel: base(r) and r["release"] == rel)
-            for name, lo, hi in BINS:   # pairs and background rows have no animal depth: bins cover animal measures only
-                S[f"depth={name}"] = summary(m, lambda r, lo=lo, hi=hi: base(r) and ("median_depth_m" not in r or lo <= r["median_depth_m"] < hi))
+                S[f"release={rel}"] = summary(m, kA & (A.release == rel), kP & (PR.release == rel), kB & (BG.release == rel))
+            d = A.v["median_depth_m"]
+            for name, lo, hi in BINS:   # pairs and background have no single animal depth: not split by depth
+                S[f"depth={name}"] = summary(m, kA & (d >= lo) & (d < hi), kP, kB)
             R[tag] = S
         res["methods"][m] = R
     Path(f"{a.prefix}_aggregates.json").write_text(json.dumps(res, indent=1))
