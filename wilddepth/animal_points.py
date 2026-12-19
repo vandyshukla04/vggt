@@ -19,10 +19,10 @@ import csv
 import multiprocessing
 from pathlib import Path
 
-import cv2
 import numpy as np
+from PIL import Image, ImageDraw
 
-from wdanimals import backproject, elongation, load_config, load_K, object_points
+from wdanimals import backproject, elongation, erode, load_config, load_K, object_points
 from wdcommon import load_clips, pred_path, read_depth
 
 COLS = ["release", "snippet", "clip", "frame", "stem", "track", "prompt", "score", "mask_area", "eroded_area",
@@ -58,30 +58,37 @@ def draw_check(root, scale, clip, masks_dir, release, row, cfg, out):
     lab = np.load(pred_path(masks_dir, "", release, clip["id"]), allow_pickle=False)["labels"][i]
     f = clip["frames"][i]
     o = object_points(lab, read_depth(root / f["depth"], scale), k, cfg)
-    img = cv2.imread(str(root / f["rgb"]))
+    img = np.asarray(Image.open(root / f["rgb"]).convert("RGB"))
     x0, y0, x1, y1 = o["bbox"]
     pad = cfg["ring_outer_px"] + 10
     a, b = max(x0 - pad, 0), max(y0 - pad, 0)
     c, e = min(x1 + pad, img.shape[1]), min(y1 + pad, img.shape[0])
     s = max(1, int(round(700 / max(c - a, e - b))))                     # integer zoom
-    crop = cv2.resize(img[b:e, a:c], None, fx=s, fy=s, interpolation=cv2.INTER_NEAREST)
-    m = cv2.resize((lab[b:e, a:c] == k).astype(np.uint8), None, fx=s, fy=s, interpolation=cv2.INTER_NEAREST)
-    cv2.drawContours(crop, cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], -1, (0, 255, 255), 1)
+    crop = np.repeat(np.repeat(img[b:e, a:c], s, 0), s, 1).copy()
+    m = np.repeat(np.repeat(lab[b:e, a:c] == k, s, 0), s, 1)
+    crop[m & ~erode(m, 1)] = (255, 255, 0)                              # mask outline
+    im = Image.fromarray(crop)
+    d = ImageDraw.Draw(im)
+    r = max(1, s // 2 + 1)
 
     def dots(us, vs, col):
         for u, v in zip(us, vs):
-            cv2.circle(crop, (int((u - a + 0.5) * s), int((v - b + 0.5) * s)), max(1, s // 2 + 1), col, -1)
-    dots(o["ring_us"], o["ring_vs"], (255, 120, 0))
-    dots(o["us_all"][~o["keep"]], o["vs_all"][~o["keep"]], (0, 0, 255))
+            x, y = (u - a + 0.5) * s, (v - b + 0.5) * s
+            d.ellipse([x - r, y - r, x + r, y + r], fill=col)
+    dots(o["ring_us"], o["ring_vs"], (0, 120, 255))
+    dots(o["us_all"][~o["keep"]], o["vs_all"][~o["keep"]], (255, 0, 0))
     dots(o["us"], o["vs"], (0, 220, 0))
     txt = [f"{release} {clip['id']} f{i} track {k} ({row[6]})",
            f"pts {o['n_before']} -> {o['n_after']}  median {o['median_depth']:.1f} m  tol {o['tol']:.2f} m",
-           f"span {o['span_w']:.2f} x {o['span_h']:.2f}  contrast {o['contrast']:.2f} (ring {o['ring_n']})"]
-    bar = np.zeros((18 * len(txt) + 6, crop.shape[1], 3), np.uint8)
+           f"span {o['span_w']:.2f} x {o['span_h']:.2f}  contrast {o['contrast']:.2f} (ring {o['ring_n']})",
+           "green kept, red rejected, blue ring, yellow mask outline"]
+    sheet = Image.new("RGB", (max(im.width, 420), im.height + 14 * len(txt) + 6))
+    dd = ImageDraw.Draw(sheet)
     for j, t in enumerate(txt):
-        cv2.putText(bar, t, (4, 16 + 18 * j), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
+        dd.text((4, 3 + 14 * j), t, fill=(255, 255, 255))
+    sheet.paste(im, (0, 14 * len(txt) + 6))
     name = f"{release}__{clip['id'].replace('/', '__')}__f{i:02d}__t{k}.jpg"
-    cv2.imwrite(str(out / name), np.vstack([bar, crop]))
+    sheet.save(out / name, quality=90)
     return name
 
 

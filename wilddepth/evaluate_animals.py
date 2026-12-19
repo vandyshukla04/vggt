@@ -27,11 +27,10 @@ import json
 import multiprocessing
 from pathlib import Path
 
-import cv2
 import numpy as np
 
-from wdanimals import (axis_angle_deg, backproject, box_iou, elongation, load_config, load_K, object_points,
-                       pca_axes, pca_box, rotation_diff_deg, wildlift_filter, _disk)
+from wdanimals import (axis_angle_deg, backproject, box_iou, dilate, elongation, load_config, load_K, object_points,
+                       pca_axes, pca_box, rotation_diff_deg, wildlift_filter)
 from wdcommon import load_clips, pred_path, read_depth, sample_at
 
 A_COLS = ["release", "snippet", "clip", "frame", "track", "prompt", "method", "n", "median_depth_m", "span_w",
@@ -100,8 +99,7 @@ def eval_clip(job):
         ks = [int(k) for k in np.unique(labels[i]) if k]
         objs = {k: object_points(labels[i], d, k, cfg) for k in ks}
         # background: LiDAR points away from every mask
-        far = ~cv2.dilate((labels[i] > 0).astype(np.uint8), _disk(cfg["background_dilate_px"])).astype(bool) if ks \
-            else np.ones(d.shape, bool)
+        far = ~dilate(labels[i] > 0, cfg["background_dilate_px"]) if ks else np.ones(d.shape, bool)
         bv, bu = np.nonzero(far & np.isfinite(d) & (d > cfg["min_depth_m"]))
         bgd = d[bv, bu]
         for m, (depth, geom, sc) in preds.items():

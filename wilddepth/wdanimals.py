@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import cv2
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 
 HERE = Path(__file__).resolve().parent
 
@@ -26,8 +26,15 @@ def backproject(us, vs, z, K) -> np.ndarray:
     return np.stack([x * z, y * z, z], axis=1)
 
 
-def _disk(r: int) -> np.ndarray:
-    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+def erode(m: np.ndarray, r: float) -> np.ndarray:
+    """Pixels of m farther than r px from every pixel outside m. Outside the image counts as inside m:
+    the image border is not an object boundary."""
+    return distance_transform_edt(m) > r if not m.all() else m.astype(bool)
+
+
+def dilate(m: np.ndarray, r: float) -> np.ndarray:
+    """Pixels within r px of m."""
+    return distance_transform_edt(~m.astype(bool)) <= r if m.any() else np.zeros(m.shape, bool)
 
 
 def elongation(P: np.ndarray) -> float:
@@ -53,12 +60,11 @@ def object_points(lab: np.ndarray, depth: np.ndarray, k: int, cfg: dict) -> dict
     pad = cfg["ring_outer_px"] + 2
     y0, y1 = max(ys.min() - pad, 0), min(ys.max() + pad + 1, H)
     x0, x1 = max(xs.min() - pad, 0), min(xs.max() + pad + 1, W)
-    mc = m[y0:y1, x0:x1].astype(np.uint8)
-    anyc = (lab[y0:y1, x0:x1] > 0).astype(np.uint8)
+    mc = m[y0:y1, x0:x1]
+    anyc = lab[y0:y1, x0:x1] > 0
     dc = depth[y0:y1, x0:x1]
     valid = np.isfinite(dc) & (dc > cfg["min_depth_m"])
-    # the image border is not an object boundary: pixels outside the image count as mask for the erosion
-    er = cv2.erode(mc, _disk(cfg["erosion_px"]), borderType=cv2.BORDER_CONSTANT, borderValue=1).astype(bool)
+    er = erode(mc, cfg["erosion_px"])
     out = dict(mask_area=int(ys.size), eroded_area=int(er.sum()), bbox=(int(xs.min()), int(ys.min()),
                int(xs.max()), int(ys.max())), crop=(int(x0), int(y0)), eroded=er)
     vv, uu = np.nonzero(er & valid)
@@ -79,8 +85,7 @@ def object_points(lab: np.ndarray, depth: np.ndarray, k: int, cfg: dict) -> dict
         span_h = (vs.max() - vs.min() + 1) / (ey.max() - ey.min() + 1)
     else:
         span_w = span_h = 0.0
-    ring = (cv2.dilate(mc, _disk(cfg["ring_outer_px"])).astype(bool)
-            & ~cv2.dilate(anyc, _disk(cfg["ring_inner_px"])).astype(bool) & valid)
+    ring = dilate(mc, cfg["ring_outer_px"]) & ~dilate(anyc, cfg["ring_inner_px"]) & valid
     rv, ru = np.nonzero(ring)
     rd = dc[rv, ru]
     out.update(keep=keep, us=us, vs=vs, g=gk, n_after=int(gk.size), median_all=med, mad=mad, tol=tol,
