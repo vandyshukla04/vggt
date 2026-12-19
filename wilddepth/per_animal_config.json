@@ -1,5 +1,5 @@
 {
-  "_comment": "Settings of the per-animal analysis (task sheet of 2026-12-18). Committed before Step 6; nothing changes after a Step 6 metric is seen. 'status' says when each group is fixed.",
+  "_comment": "Settings of the per-animal analysis (task sheet of 2026-12-18). Final as of 2026-12-19, fixed before any Step 6 metric on real data was computed. Nothing changes after this commit.",
   "erosion_px": 5,
   "outlier_min_tol_m": 0.5,
   "outlier_mad_factor": 3.0,
@@ -17,9 +17,10 @@
   "excluded_clips": [],
   "excluded_snippets": [],
   "status": {
-    "n_depth, n_shape, shape_min_span, min_elongation": "provisional until Step 4",
-    "order_min_rel_diff, alignment, min_depth_m": "fixed",
-    "excluded_*": "empty until Step 5",
-    "erosion_px, outlier_*, ring_*, background_dilate_px": "provisional until the Step 3 check"
+    "erosion_px, outlier_*": "fixed 2026-12-19 after the Step 3 check of 20 random animal-frames (task sheet defaults kept; user decision)",
+    "ring_*, background_dilate_px": "fixed 2026-12-19 (not given on the task sheet; chosen before Step 3)",
+    "n_depth, n_shape, shape_min_span, min_elongation": "fixed 2026-12-19 after Step 4 (task sheet defaults; 54 snippets at n_depth, 47 at the shape threshold)",
+    "order_min_rel_diff, alignment, min_depth_m": "fixed from the start",
+    "excluded_*": "empty: Step 1 found one data defect (bubye_part2 zebra_4@000000, hand over the sensor) and that clip has no animal mask, so it is not in this analysis; Rhino_1..4 and Ankle_cow_4 are valid data and stay in"
   }
 }

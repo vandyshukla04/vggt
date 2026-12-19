@@ -16,7 +16,8 @@ For every animal-frame (wdanimals.object_points, settings in per_animal_config.j
       axis_angle between the first PCA axes (only when the LiDAR points' elongation >= min_elongation).
 Three tables: <out>_animals.csv (one row per animal-frame and method), <out>_pairs.csv (depth order of
 animal pairs whose LiDAR median depths differ by more than order_min_rel_diff), <out>_background.csv
-(AbsRel of the LiDAR points farther than background_dilate_px from every mask, per frame and method).
+(AbsRel of the LiDAR points farther than background_dilate_px from every mask, per frame and method;
+only frames that contain at least one animal mask).
 A parquet copy of the animal table is written when pandas and pyarrow are installed. CPU only.
 """
 from __future__ import annotations
@@ -103,7 +104,7 @@ def eval_clip(job):
         bv, bu = np.nonzero(far & np.isfinite(d) & (d > cfg["min_depth_m"]))
         bgd = d[bv, bu]
         for m, (depth, geom, sc) in preds.items():
-            if bgd.size:
+            if ks and bgd.size:                      # background only in frames that contain an animal
                 p, inside = sample_at(depth[i], bu, bv, geom)
                 p = p * sc; g = bgd[inside]; ok = p > 1e-6
                 if ok.sum() >= cfg["n_depth"]:
