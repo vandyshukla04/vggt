@@ -27,7 +27,7 @@ BINS = [("0-15 m", 0, 15), ("15-40 m", 15, 40), ("40+ m", 40, 1e9)]
 
 
 def bootstrap(v, n=2000, seed=0):
-    v = np.asarray(v, float)
+    v = np.sort(np.asarray(v, float))            # sorted: the interval does not depend on the row order
     if v.size < 2:
         return [float("nan")] * 2
     m = np.random.default_rng(seed).choice(v, (n, v.size)).mean(1)
