@@ -20,16 +20,20 @@ ALT = {"giraffes": ["giraffes", "gira"], "rhinos": ["rhinos", "rhino"]}
 ap = argparse.ArgumentParser()
 ap.add_argument("--frames_root", required=True)
 ap.add_argument("--out", required=True)
+ap.add_argument("--where", nargs="*", default=[], metavar="KEY=FOLDER",
+                help="folder (relative to frames_root) of a sequence stored elsewhere, e.g. elephants/elep-8_1=elep-8")
 a = ap.parse_args()
 here = Path(__file__).resolve().parent
 seqs = json.loads((here / "sequences.json").read_text())
 root = Path(a.frames_root)
 print("top-level folders:", sorted(p.name for p in root.iterdir() if p.is_dir()))
 
+where = dict(w.split("=", 1) for w in a.where)
 plan, bad = [], 0
 for s in seqs:
     animal, seq = s["key"].split("/")
-    dirs = [root / d / seq for d in ALT.get(animal, [animal]) if (root / d / seq).is_dir()]
+    cands = [root / where[s["key"]]] if s["key"] in where else [root / d / seq for d in ALT.get(animal, [animal])]
+    dirs = [d for d in cands if d.is_dir()]
     if not dirs:
         print(f"  {s['key']:<26} folder not found"); bad += 1
         continue
